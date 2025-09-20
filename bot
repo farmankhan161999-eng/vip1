@@ -1,0 +1,72 @@
+import pandas as pd
+import random
+from datetime import datetime, timedelta
+import os
+import pickle
+
+HISTORY_FILE = 'full_signal_history.pkl'
+FOOT_TOKEN = ``7929611237:AAFMFjKVA9glipz_IMm1li_EkqGun6jH4-8'
+
+def create_full_history(num_points=100):  # پورے ہسٹری کے لیے 100 پوائنٹس
+    data = {
+        'DateTime': [datetime.now() - timedelta(minutes=2*i) for i in range(num_points)],
+        'Close': [100 + random.randint(-15,15) for _ in range(num_points)],
+        'CurrencyPair': [random.choice(['EUR/USD','GBP/USD','USD/JPY','AUD/USD','USD/CAD']) for _ in range(num_points)],
+        'MarketType': [random.choice(['Real','OTC']) for _ in range(num_points)],
+        'BotToken': [FOOT_TOKEN for _ in range(num_points)]
+    }
+    df = pd.DataFrame(data)
+
+    # Moving Average سگنل
+    df['MA3'] = df['Close'].rolling(window=3).mean()
+    df['MA5'] = df['Close'].rolling(window=5).mean()
+    df['Signal'] = ''
+    df['Confidence'] = ''
+
+    for i in range(5, len(df)):
+        if df['MA3'][i] > df['MA5'][i] and df['MA3'][i-1] <= df['MA5'][i-1]:
+            df.at[i, 'Signal'] = 'LONG'
+            df.at[i, 'Confidence'] = 'High'
+        elif df['MA3'][i] < df['MA5'][i] and df['MA3'][i-1] >= df['MA5'][i-1]:
+            df.at[i, 'Signal'] = 'SHORT'
+            df.at[i, 'Confidence'] = 'High'
+        else:
+            df.at[i, 'Signal'] = 'HOLD'
+            df.at[i, 'Confidence'] = 'Medium'
+
+    return df[['DateTime','CurrencyPair','MarketType','Signal','Confidence','BotToken']]
+
+def get_next_signal():
+    if os.path.exists(HISTORY_FILE):
+        history, index = pickle.load(open(HISTORY_FILE, 'rb'))
+    else:
+        history = create_full_history()
+        index = 0
+
+    if index >= len(history):
+        print("تمام سگنلز ختم ہو گئے!")
+        return None
+
+    next_signal = history.iloc[index]
+    index += 1
+
+    pickle.dump((history, index), open(HISTORY_FILE, 'wb'))
+
+    return next_signal
+
+if __name__ == "__main__":
+    print("پورے ہسٹری سگنلز سسٹم تیار ہے!")
+    while True:
+        input("سیگنل کے لیے Enter دبائیں...")
+        signal = get_next_signal()
+        if signal is not None:
+            print("\n--- آپ کا اگلا سگنل ---")
+            print(f"وقت: {signal['DateTime']}")
+            print(f"کرنسی پیئر: {signal['CurrencyPair']}")
+            print(f"مارکیٹ ٹائپ: {signal['MarketType']}")
+            print(f"سگنل: {signal['Signal']}")
+            print(f"اعتماد: {signal['Confidence']}")
+            print(f"بوٹ ٹوکن: {signal['BotToken']}")
+            print("-----------------------\n")
+        else:
+            break
